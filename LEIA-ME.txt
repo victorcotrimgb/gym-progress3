@@ -1,0 +1,6 @@
+GYM PROGRESS V46
+- Exportar somente estrutura de treinos/exercícios.
+- Importar arquivo de treino JSON.
+- Validação e confirmação antes de alterar.
+- Backup automático dos dados afetados antes da importação.
+- Formato versionado gymprogress.workout v1, preparado para fichas geradas pelo ChatGPT.
