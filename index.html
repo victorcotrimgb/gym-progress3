@@ -633,7 +633,13 @@ input,select,textarea{background:#f4f7f5;color:#08100d;border:2px solid transpar
   </div>
 
   <div class="card">
-    <div class="title">Exportar</div>
+    <div class="title">Backup e restauração</div>
+    <div class="note">Selecione um arquivo JSON completo. Confira os dados antes de restaurar.</div>
+    <button onclick="document.getElementById('gp52File').click()">📂 Importar arquivo JSON</button>
+    <input id="gp52File" type="file" accept=".json,application/json" hidden onchange="gp52Read(this)">
+    <div id="gp52Preview" style="margin:10px 0" aria-live="polite"></div>
+    <button class="secondary" onclick="gp52Export()">Baixar backup completo (.json)</button><div style="height:8px"></div>
+    <button class="secondary" onclick="gp52Undo()">Restaurar cópia anterior à importação</button><div style="height:8px"></div>
     <div class="note"><b>Excel:</b> use “Exportar CSV para Excel”. Backup JSON é só para restaurar o app.</div>
     <button onclick="exportCSV()">Exportar CSV para Excel</button><div style="height:8px"></div>
     <button class="secondary" onclick="exportar()">Exportar backup JSON</button><div style="height:8px"></div><button class="secondary" onclick="gpCardioExport()">Exportar registros de cardio JSON</button><div style="height:8px"></div>
@@ -659,7 +665,17 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
 const KEY="gym_progress_complete_v23";let db=load();let activeSets={};let inputDraft={};let sessao=null;let timerSeconds=60,timerLeft=60,timerInt=null,audioCtx=null;let calendarMonth=new Date();let historyMode='exercicio';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2)}
 function defaultDb(){const a=uid(),b=uid();return{grupos:[{id:a,nome:"Treino A",letra:"A"},{id:b,nome:"Treino B",letra:"B"}],exercicios:[],treinos:[],sessoes:[],marcacoes:[],planejamentos:[],metas:[],fotos:[]}}
+function gp52Validate(o){
+ if(!o||typeof o!=="object"||Array.isArray(o))throw Error("Formato inválido");
+ for(const k of ["grupos","exercicios","treinos","sessoes","marcacoes","planejamentos","metas","fotos"]){if(!Array.isArray(o[k])||o[k].some(v=>!v||typeof v!=="object"||Array.isArray(v)))throw Error("Lista inválida: "+k);}
+ for(const k of ["grupos","exercicios","treinos","sessoes"]){const ids=o[k].map(v=>v.id);if(ids.some(v=>typeof v!=="string"||!v)||new Set(ids).size!==ids.length)throw Error("IDs inválidos: "+k);}
+ for(const t of o.treinos)if(!Array.isArray(t.sets)||t.sets.some(s=>!s||!Number.isFinite(Number(s.peso))||!Number.isFinite(Number(s.reps))))throw Error("Séries inválidas");
+ for(const s of o.sessoes)if(!Array.isArray(s.treinoIds))throw Error("Sessão inválida");
+ return o;
+}
 function migrate(o){
+ if(o&&typeof o==="object"&&o.gp52Preservar===true)return gp52Validate(o);
+
  if(!o)return defaultDb();
  if(typeof o==="string"){
    try{o=JSON.parse(o)}catch(e){return defaultDb()}
@@ -1883,13 +1899,13 @@ function renderHistoricoSessaoNovo(){let box=document.getElementById('historicoN
 function renderHistoricoNovo(){preencherSelectsHistoricoNovo();renderListaCompletaHistorico();novoHistoryMode==='sessao'?renderHistoricoSessaoNovo():renderHistoricoExercicioNovo()}
 
 function flatRows(){let rows=[["Data","Sessao","Letra","Grupo","Comentario","Sono","Energia","Estresse","Dor","Ordem","Exercicio","Serie","Peso_kg","Repeticoes","RIR","Volume","RM_1_estimado"]];db.sessoes.forEach(s=>{let g=groupById(s.grupoId);sessaoTreinos(s).forEach((t,ord)=>{t.sets.forEach((set,i)=>rows.push([isoDate(s.data),s.id,g?.letra||"",g?.nome||"",s.comentario||"",s.recuperacao?.sono||"",s.recuperacao?.energia||"",s.recuperacao?.estresse||"",s.recuperacao?.dor||"",ord+1,exerciseName(t.exercicioId),i+1,String(set.peso).replace(".",","),set.reps,set.rir||"",setVolume(set).toFixed(0).replace(".",","),(set.peso*(1+set.reps/30)).toFixed(1).replace(".",",")]))})});return rows}
-function downloadFile(name,content,type){let blob=new Blob([content],{type}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}function exportCSV(){let csv="\ufeff"+flatRows().map(r=>r.map(v=>`"${String(v).replaceAll('"','""')}"`).join(";")).join("\r\n");downloadFile("gym_progress_treinos_excel.csv",csv,"text/csv;charset=utf-8")}function exportar(){document.getElementById("backupBox").value=JSON.stringify(db)}function importar(){
+function downloadFile(name,content,type){let blob=new Blob([content],{type}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}function exportCSV(){let csv="\ufeff"+flatRows().map(r=>r.map(v=>`"${String(v).replaceAll('"','""')}"`).join(";")).join("\r\n");downloadFile("gym_progress_treinos_excel.csv",csv,"text/csv;charset=utf-8")}function exportar(){document.getElementById("backupBox").value=JSON.stringify(db);gp52Export()}function importar(){
  try{
    let txt=document.getElementById("backupBox").value.trim();
    if(!txt)return alert("Cole o backup JSON antes de importar.");
    txt=txt.replace(/^\uFEFF/,"");
    let parsed=JSON.parse(txt);
-   db=migrate(parsed);
+   db=gp52Parse(JSON.stringify(parsed)).db;
    sessao=null;activeSets={};inputDraft={};selectedHistoryExerciseId="";
    save();saveActive();try{renderAll();diagnosticarImportacao()}catch(renderErr){console.warn(renderErr)}
    alert(`Backup importado com sucesso.\n\nTreinos: ${db.treinos.length}\nDias/sessões de treino: ${db.sessoes.length}\nExercícios: ${db.exercicios.length}`);
@@ -2419,5 +2435,13 @@ setTimeout(mount,500);
 })();
 </script>
 
+<script>
+let gp52Pending=null;
+function gp52Export(){downloadFile("GymProgress_backup_"+new Date().toISOString().slice(0,10)+".json",JSON.stringify({schema:"gymprogress.full",version:1,db,cardio:gpCardioData()},null,2),"application/json");}
+function gp52Parse(raw){const x=JSON.parse(raw.replace(/^\uFEFF/,""));const full=x.schema==="gymprogress.full";if(full&&x.version!==1)throw Error("Versão incompatível");const d=gp52Validate(full?x.db:x);if(full&&(!x.cardio||!Array.isArray(x.cardio.sessoes)||!Array.isArray(x.cardio.protocolos)))throw Error("Cardio inválido");return {db:{...d,gp52Preservar:true},cardio:full?x.cardio:null};}
+async function gp52Read(input){const f=input.files[0];input.value="";if(!f)return;const el=document.getElementById("gp52Preview");gp52Pending=null;try{gp52Pending=gp52Parse(await f.text());const d=gp52Pending.db;el.innerHTML=`<div class="note"><b>Arquivo válido</b><br>${d.grupos.length} fichas · ${d.exercicios.length} exercícios<br>${d.treinos.length} registros · ${d.sessoes.length} sessões<br>${d.marcacoes.length} marcações · ${d.planejamentos.length} planejamentos<br>${gp52Pending.cardio?"Inclui cardio":"Cardio atual será mantido"}<br>Nenhum dado alterado.</div><button onclick="gp52Apply()">Confirmar restauração</button><button class="secondary" onclick="gp52Pending=null;document.getElementById('gp52Preview').textContent=''">Cancelar</button>`;}catch(e){el.textContent="Arquivo rejeitado: "+e.message;}}
+function gp52Apply(){if(!gp52Pending||!confirm("Substituir os dados atuais pelo backup?"))return;try{const old={db,cardio:gpCardioData(),active:{sessao,activeSets,inputDraft}};localStorage.setItem(KEY+"_pre52",JSON.stringify(old));const next=gp52Pending;try{localStorage.setItem(KEY,JSON.stringify(next.db));if(next.cardio)gpCardioSave(next.cardio);localStorage.removeItem(KEY+"_active");}catch(e){localStorage.setItem(KEY,JSON.stringify(old.db));gpCardioSave(old.cardio);localStorage.setItem(KEY+"_active",JSON.stringify(old.active));throw e;}alert("Backup restaurado. O aplicativo será recarregado.");location.reload();}catch(e){alert("Não foi possível restaurar: "+e.message);}}
+function gp52Undo(){try{const raw=localStorage.getItem(KEY+"_pre52");if(!raw)return alert("Nenhuma cópia anterior disponível.");if(!confirm("Voltar aos dados anteriores à importação?"))return;const old=JSON.parse(raw);localStorage.setItem(KEY,JSON.stringify({...gp52Validate(old.db),gp52Preservar:true}));gpCardioSave(old.cardio);localStorage.setItem(KEY+"_active",JSON.stringify(old.active));location.reload();}catch(e){alert(e.message);}}
+</script>
 </body>
 </html>

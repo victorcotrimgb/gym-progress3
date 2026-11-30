@@ -1,6 +1,1 @@
-GYM PROGRESS V46
-- Exportar somente estrutura de treinos/exercícios.
-- Importar arquivo de treino JSON.
-- Validação e confirmação antes de alterar.
-- Backup automático dos dados afetados antes da importação.
-- Formato versionado gymprogress.workout v1, preparado para fichas geradas pelo ChatGPT.
+Gym Progress V52. Abra Configurações > Backup e restauração > Importar arquivo JSON. Para instalar como PWA, hospede em HTTPS. A versão HTML funciona localmente; persistência depende do navegador. APK não incluído.
